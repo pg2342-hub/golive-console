@@ -2,7 +2,7 @@ import { useState } from "react";
 import { go, href, useApp } from "./app";
 import { GROUPS, type Case, type Run } from "./data";
 import { didWhat, DECISION_LABEL, type Decision, type Rules } from "./release";
-import { Delta, DecisionPill, DraftBanner, GatePill, GroupTag, money, ms, RunStrip } from "./ui";
+import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, RunStrip } from "./ui";
 
 const fmtDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -74,7 +74,7 @@ export function Releases() {
                 </tr>
               );
             })}
-            {!rows.length && <tr><td colSpan={9} className="empty">No candidates match.</td></tr>}
+            {!rows.length && <tr><td colSpan={9} className="empty"><Empty figure="Sieve" label="Three sieves over a pan" title="No candidates match">Try another decision filter, or clear the search.</Empty></td></tr>}
           </tbody>
         </table>
       </div>
@@ -161,7 +161,7 @@ export function ReleaseDetail({ k }: { k: string }) {
                       </tr>
                     );
                   })}
-                  {!r.regressed.length && <tr><td colSpan={5} className="empty">No conversation passed on fewer runs than in production.</td></tr>}
+                  {!r.regressed.length && <tr><td colSpan={5} className="empty"><Empty figure="Settle" label="Crooked tiles settling into a tidy tree" title="Nothing regressed">No conversation passed on fewer runs than in production.</Empty></td></tr>}
                 </tbody>
               </table>
             </div>
@@ -267,7 +267,7 @@ export function Conversations({ initialCand, reviewsOnly = false }: { initialCan
                 </tr>
               );
             })}
-            {!rows.length && <tr><td colSpan={6} className="empty">{reviewsOnly ? "Nothing reviewed yet. Open a conversation and mark it." : "No conversations match."}</td></tr>}
+            {!rows.length && <tr><td colSpan={6} className="empty">{reviewsOnly ? <Empty figure="Riffle" label="A tray of eight cards" title="Nothing reviewed yet">Open a conversation and mark it acceptable or a real problem. Marked ones collect here.</Empty> : <Empty figure="Loupe" label="A magnifier over ruled lines" title="No conversations match">Try another group, or clear the search.</Empty>}</td></tr>}
           </tbody>
         </table>
       </div>

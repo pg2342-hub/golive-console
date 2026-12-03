@@ -158,6 +158,16 @@ td a.title { color: var(--fg); font-weight: 500; text-decoration: none; }
 td a.title:hover { text-decoration: underline; }
 td .id { display: block; font: 400 11.5px var(--mono); color: var(--fg3); margin-top: 2px; }
 .empty { padding: 28px; text-align: center; color: var(--fg2); }
+/* empty states: a Hairline figure drawn in the console's own colours, in both themes */
+.emptystate { display: grid; justify-items: center; gap: 6px; padding: 12px 0 18px; }
+.emptystate__fig { width: 200px; aspect-ratio: 5 / 4; margin-bottom: 6px;
+  --hairline-plate: var(--bg);
+  --hairline-hi: var(--fg);
+  --hairline-edge: color-mix(in srgb, var(--fg) 42%, var(--bg));
+  --hairline-mid: color-mix(in srgb, var(--fg) 24%, var(--bg));
+  --hairline-lo: color-mix(in srgb, var(--fg) 11%, var(--bg)); }
+.emptystate b { color: var(--fg); font-weight: 500; font-size: 15px; }
+.emptystate span { max-width: 34em; color: var(--fg2); font-size: 13px; line-height: 1.5; }
 
 /* compare */
 .convo { border-radius: 8px; background: var(--sub); padding: 10px 12px; }

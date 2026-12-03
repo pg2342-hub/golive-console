@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { href, useApp, type Theme } from "./app";
 import type { Agent, Case } from "./data";
 import { DECISION_LABEL, type Decision } from "./release";
@@ -112,6 +112,29 @@ export function DraftBanner() {
       <button className="btn" type="button" onClick={resetRules}>
         Use saved rules
       </button>
+    </div>
+  );
+}
+
+type FigureName = "Loupe" | "Riffle" | "Settle" | "Sieve";
+type FigureComp = ComponentType<{ intensity?: number; label?: string; className?: string }>;
+let figures: Promise<Record<FigureName, FigureComp>> | null = null;
+
+/** An empty state: a small line figure that answers the pointer, a heading, and one line of help.
+ *  The figures load only when an empty state first appears, so the app itself stays light. */
+export function Empty({ figure, title, children, label }: { figure: FigureName; title: string; children?: ReactNode; label: string }) {
+  const [Figure, setFigure] = useState<FigureComp | null>(null);
+  useEffect(() => {
+    let live = true;
+    figures ??= import("@lucasmarkes/hairline/react") as unknown as Promise<Record<FigureName, FigureComp>>;
+    figures.then((m) => live && setFigure(() => m[figure])).catch(() => {});
+    return () => { live = false; };
+  }, [figure]);
+  return (
+    <div className="emptystate">
+      {Figure ? <Figure className="emptystate__fig" intensity={0.55} label={label} /> : <div className="emptystate__fig" aria-hidden="true" />}
+      <b>{title}</b>
+      {children && <span>{children}</span>}
     </div>
   );
 }
