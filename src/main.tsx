@@ -1,13 +1,22 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AppProvider, useRoute } from "./app";
+import { AppProvider, useApp, useRoute, type Project } from "./app";
+import { importProject, loadFiles, saveFiles } from "./importer";
 import { loadData, type Data } from "./data";
-import { Compare, Conversations, DataPage, NotFound, ReleaseDetail, Releases, RulesPage } from "./pages";
+import { Compare, Conversations, DataPage, NotFound, ProjectPage, ReleaseDetail, Releases, RulesPage } from "./pages";
+import { Tour, useTour } from "./tour";
 import { Nav } from "./ui";
 import "./styles.css";
 
 function Screen() {
   const [page, a, b] = useRoute();
+  const tour = useTour();
+  const { project } = useApp();
+  const startTour = () => {
+    if (project.which === "sample") return tour.setStep(0);
+    try { sessionStorage.setItem("golive.tourNow", "1"); } catch { /* fine */ }
+    project.use("sample"); // the sample remounts, and its tour starts from the note above
+  };
   let here = "releases";
   let body;
   if (!page) body = <Releases />;
@@ -17,25 +26,58 @@ function Screen() {
   else if (page === "reviews") { here = "reviews"; body = <Conversations key="reviews" reviewsOnly />; }
   else if (page === "rules") { here = "rules"; body = <RulesPage />; }
   else if (page === "data") { here = "data"; body = <DataPage />; }
+  else if (page === "project") { here = "project"; body = <ProjectPage onTour={startTour} />; }
   else body = <NotFound />;
   return (
     <div className="app">
-      <Nav here={here} />
+      <Nav here={here} onTour={startTour} />
       <main className="main" id="main">{body}</main>
+      <Tour step={tour.step} setStep={tour.setStep} />
     </div>
   );
 }
 
 function Root() {
-  const [data, setData] = useState<Data | null>(null);
+  const [sample, setSample] = useState<Data | null>(null);
+  const [yours, setYours] = useState<Data | null>(null);
+  const [which, setWhich] = useState<"sample" | "yours">(() => {
+    try { return localStorage.getItem("golive.which") === "yours" ? "yours" : "sample"; } catch { return "sample"; }
+  });
   const [error, setError] = useState("");
   useEffect(() => {
-    loadData().then(setData).catch((e: Error) => setError(e.message));
+    loadData().then(setSample).catch((e: Error) => setError(e.message));
+    loadFiles().then((files) => {
+      if (!files) return;
+      try { setYours(importProject(files)); } catch { saveFiles(null); }
+    });
   }, []);
+  const use = (w: "sample" | "yours") => {
+    setWhich(w);
+    try { localStorage.setItem("golive.which", w); } catch { /* fine */ }
+  };
+  const project: Project = {
+    has: !!yours,
+    name: yours?.project ?? "",
+    which: which === "yours" && yours ? "yours" : "sample",
+    use,
+    open: async (files) => {
+      const d = importProject(files); // throws a readable error
+      setYours(d);
+      use("yours");
+      await saveFiles(files);
+    },
+    forget: () => {
+      setYours(null);
+      use("sample");
+      saveFiles(null);
+      try { localStorage.removeItem("golive.rules.yours"); localStorage.removeItem("golive.reviews.yours"); } catch { /* fine */ }
+    },
+  };
   if (error) return <p style={{ padding: 24 }}>The demo data did not load ({error}). Reload to try again.</p>;
-  if (!data) return <p className="muted" style={{ padding: 24 }}>Loading the recorded releases…</p>;
+  if (!sample) return <p className="muted" style={{ padding: 24 }}>Loading the recorded releases…</p>;
+  const data = project.which === "yours" && yours ? yours : sample;
   return (
-    <AppProvider data={data}>
+    <AppProvider key={data.source + data.project} data={data} project={project}>
       <Screen />
     </AppProvider>
   );

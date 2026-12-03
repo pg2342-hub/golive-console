@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Data } from "./data";
+import type { InFile } from "./importer";
 import { compare, type Release, type Rules } from "./release";
 
 // ---------- small persisted state (per browser; this demo has no accounts) ----------
@@ -24,8 +25,18 @@ function writeStore(key: string, value: unknown) {
 export type Theme = "system" | "light" | "dark";
 export type Review = { verdict: "acceptable" | "problem"; note: string; at: string };
 
+export interface Project {
+  has: boolean; // a visitor's own project is stored in this browser
+  name: string;
+  which: "sample" | "yours";
+  use: (w: "sample" | "yours") => void;
+  open: (files: InFile[]) => Promise<void>;
+  forget: () => void;
+}
+
 interface Ctx {
   data: Data;
+  project: Project;
   saved: Rules;
   rules: Rules;
   setRules: (r: Rules) => void;
@@ -46,13 +57,14 @@ export function useApp(): Ctx {
   return c;
 }
 
-export function AppProvider({ data, children }: { data: Data; children: ReactNode }) {
+export function AppProvider({ data, project, children }: { data: Data; project: Project; children: ReactNode }) {
+  const ns = data.source === "sample" ? "" : ".yours"; // each project keeps its own rules and reviews
   const saved: Rules = useMemo(
     () => ({ requireGate: true, protect: data.release.protect, maxRegressions: data.release.maxRegressions, maxCostIncrease: data.release.maxCostIncrease }),
     [data],
   );
-  const [rules, setRulesState] = useState<Rules>(() => readStore("golive.rules", saved));
-  const [reviews, setReviews] = useState<Record<string, Review>>(() => readStore("golive.reviews", {}));
+  const [rules, setRulesState] = useState<Rules>(() => readStore("golive.rules" + ns, saved));
+  const [reviews, setReviews] = useState<Record<string, Review>>(() => readStore("golive.reviews" + ns, {}));
   const [theme, setThemeState] = useState<Theme>(() => readStore("golive.theme", "system"));
 
   useEffect(() => {
@@ -62,16 +74,17 @@ export function AppProvider({ data, children }: { data: Data; children: ReactNod
 
   const value: Ctx = {
     data,
+    project,
     saved,
     rules,
     setRules: (r) => {
       setRulesState(r);
-      writeStore("golive.rules", r);
+      writeStore("golive.rules" + ns, r);
     },
     isDraft: JSON.stringify(rules) !== JSON.stringify(saved),
     resetRules: () => {
       setRulesState(saved);
-      writeStore("golive.rules", saved);
+      writeStore("golive.rules" + ns, saved);
     },
     release: (key, r = rules) => compare(data.agents[data.production], data.agents[key], data.cases, data.runs, r),
     reviews,
@@ -80,7 +93,7 @@ export function AppProvider({ data, children }: { data: Data; children: ReactNod
       if (r) next[id] = r;
       else delete next[id];
       setReviews(next);
-      writeStore("golive.reviews", next);
+      writeStore("golive.reviews" + ns, next);
     },
     theme,
     setTheme: (t) => {

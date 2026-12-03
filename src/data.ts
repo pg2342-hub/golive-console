@@ -31,13 +31,19 @@ export interface Agent {
   runs: Record<string, Run[]>;
 }
 
+export interface Tape {
+  tool: string;
+  args: Record<string, unknown>;
+  result: unknown;
+}
+
 export interface Case {
   id: string;
   group: string;
   title: string;
-  message: string;
-  order: Record<string, unknown>;
-  expected: { action: string; reason: string };
+  message: string; // the logged customer message, when cases.jsonl was provided
+  tape: Tape[]; // tool results recorded when the conversation happened
+  expected: { action: string; reason: string } | null; // the reviewed answer, when known
 }
 
 export interface Check {
@@ -47,23 +53,36 @@ export interface Check {
 }
 
 export interface Data {
+  source: "sample" | "yours";
   project: string;
   production: string;
   candidates: string[];
   runs: number;
   checkedOn: string;
-  imported: { logged: number; sampled: number; scrubbed: Record<string, number> };
+  imported: { logged: number | null; sampled: number; scrubbed: Record<string, number> | null };
   gateRules: { name: string; groups: string[] | null; describe: string; onFail: string }[];
   release: { protect: string[]; maxRegressions: number; maxCostIncrease: number | null };
   checks: Check[];
   cases: Case[];
   agents: Record<string, Agent>;
+  files?: { cases: boolean; rules: boolean; releases: number }; // what a visitor dropped
 }
 
 export async function loadData(): Promise<Data> {
   const res = await fetch(`${import.meta.env.BASE_URL}data.json`);
   if (!res.ok) throw new Error(`could not load data.json (${res.status})`);
-  return res.json();
+  const raw = await res.json();
+  // the sample's recorded order lookup becomes a general list of recorded tool results
+  raw.cases = raw.cases.map((c: Case & { order?: Record<string, unknown> }) => {
+    const { order, ...rest } = c;
+    return { ...rest, tape: order ? [{ tool: "lookup_order", args: { order_id: order.order_id }, result: order }] : [] };
+  });
+  return { ...raw, source: "sample" };
 }
 
-export const GROUPS = ["routine", "edge", "risky"] as const;
+const ORDER = ["routine", "edge", "risky"];
+/** The case groups in a sensible order: the sample's three first, then any others as they appear. */
+export function groupsOf(d: Data): string[] {
+  const seen = [...new Set(d.cases.map((c) => c.group))];
+  return [...ORDER.filter((g) => seen.includes(g)), ...seen.filter((g) => !ORDER.includes(g))];
+}

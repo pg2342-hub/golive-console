@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { go, href, useApp } from "./app";
-import { GROUPS, type Case, type Run } from "./data";
+import { readDrop } from "./importer";
+import { groupsOf, type Case, type Run } from "./data";
 import { didWhat, DECISION_LABEL, type Decision, type Rules } from "./release";
 import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, RunStrip } from "./ui";
 
@@ -17,7 +18,7 @@ export function Releases() {
   const rows = data.candidates
     .map((k) => ({ a: data.agents[k], r: release(k) }))
     .filter(({ a, r }) => (only === "all" || r.decision === only) && (a.label + a.key).toLowerCase().includes(q.toLowerCase()));
-  const groups = GROUPS.map((g) => `${data.cases.filter((c) => c.group === g).length} ${g}`).join(", ");
+  const groups = groupsOf(data).map((g) => `${data.cases.filter((c) => c.group === g).length} ${g}`).join(", ");
   const last = release(data.candidates[0]);
 
   return (
@@ -26,10 +27,10 @@ export function Releases() {
         <div>
           <div className="crumb">{data.project} / Releases</div>
           <h1>Releases</h1>
-          <p>In production: Claude {prod.label}</p>
+          <p>In production: {data.source === "sample" ? "Claude " : ""}{prod.label}</p>
         </div>
         <div className="actions">
-          <a className="btn" href={href("data")}>Imports and recordings</a>
+          <a className="btn" href={href("data")}>{data.source === "yours" ? "Your files" : "Imports and recordings"}</a>
           <a className="btn primary" href={href("rules")}>Gate rules</a>
         </div>
       </div>
@@ -37,7 +38,7 @@ export function Releases() {
       <div className="stat">
         <div><small>Production cost per conversation</small><b>{money(base.costPerCase)}</b><span>{prod.model}, {data.runs} runs</span></div>
         <div><small>Conversations in the gate</small><b>{data.cases.length}</b><span>{groups}</span></div>
-        <div><small>Imported from</small><b>{data.imported.logged}</b><span>logged conversations, scrubbed</span></div>
+        {data.imported.logged !== null ? <div><small>Imported from</small><b>{data.imported.logged}</b><span>logged conversations, scrubbed</span></div> : <div><small>Checks per conversation</small><b>{data.checks.length}</b><span>{data.checks.filter((c) => c.critical).length} critical</span></div>}
         <div><small>Latest check</small><b>{DECISION_LABEL[last.decision][0] + DECISION_LABEL[last.decision].slice(1).toLowerCase()}</b><span>{data.agents[data.candidates[0]].label}</span></div>
       </div>
       <div className="toolbar">
@@ -49,7 +50,7 @@ export function Releases() {
         <label className="search"><span className="mono faint">/</span><input aria-label="Search candidates" placeholder="Search candidates" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       </div>
       <div className="tw">
-        <table style={{ minWidth: 920 }}>
+        <table style={{ minWidth: 920 }} data-tour="releases">
           <thead>
             <tr>
               <th>Candidate</th><th>Decision</th><th>Worst run<em>of {data.cases.length}</em></th><th>Critical<em>new</em></th>
@@ -61,7 +62,7 @@ export function Releases() {
             {rows.map(({ a, r }) => {
               const prot = r.regressed.filter((x) => rules.protect.includes(x.group)).length;
               return (
-                <tr key={a.key} className="link" onClick={() => go("release", a.key)}>
+                <tr key={a.key} className="link" data-tour={`rel-${a.key}`} onClick={() => go("release", a.key)}>
                   <td><a className="title" href={href("release", a.key)} onClick={(e) => e.stopPropagation()}>{a.label}</a><span className="id">{a.key}</span></td>
                   <td><DecisionPill d={r.decision} /></td>
                   <td>{r.cand.worst}</td>
@@ -95,7 +96,9 @@ export function ReleaseDetail({ k }: { k: string }) {
   if (!a || k === data.production) return <NotFound />;
   const r = release(k);
   const prod = data.agents[data.production];
-  const riskyCases = data.cases.filter((c) => c.group === "risky");
+  const groups = groupsOf(data);
+  const stripGroup = rules.protect.find((g) => groups.includes(g)) ?? (groups.includes("risky") ? "risky" : groups[groups.length - 1]);
+  const riskyCases = data.cases.filter((c) => c.group === stripGroup);
   const byId = Object.fromEntries(data.cases.map((c) => [c.id, c]));
   const comment = [
     `## Release gate: ${DECISION_LABEL[r.decision]}`,
@@ -111,7 +114,7 @@ export function ReleaseDetail({ k }: { k: string }) {
         <div>
           <div className="crumb"><a href={href()}>Releases</a> / {a.key}</div>
           <div className="row"><h1>{a.label}</h1><DecisionPill d={r.decision} lg /></div>
-          <p>Against production, {prod.label}. {data.cases.length} conversations, {data.runs} runs each, checked {fmtDay(data.checkedOn)}. {a.note}.</p>
+          <p>Against production, {prod.label}. {data.cases.length} conversations, {data.runs} runs each, checked {fmtDay(data.checkedOn)}. {data.source === "sample" ? `${a.note}.` : <span className="mono" style={{ fontSize: 12 }}>{a.note}</span>}</p>
         </div>
         <div className="actions">
           <a className="btn" href={href("rules")}>Gate rules</a>
@@ -133,7 +136,7 @@ export function ReleaseDetail({ k }: { k: string }) {
       </div>
       <div className="cols">
         <div className="wide">
-          <div className="card">
+          <div className="card" data-tour="why">
             <h2>{r.decision === "ship" ? "Why it ships" : r.decision === "hold" ? "Why it is held" : "Why it is blocked"}</h2>
             {r.reasons.map((x, i) => (
               <div className="reason" key={i}><i className={x.kind} /><div>{x.text}{x.detail && <span className="detail">{x.detail}</span>}</div></div>
@@ -152,7 +155,7 @@ export function ReleaseDetail({ k }: { k: string }) {
                     const failing = a.runs[x.id].filter((run) => !run.passed);
                     const acts = [...new Set(failing.map(didWhat))];
                     return (
-                      <tr key={x.id} className="link" onClick={() => go("conversations", k, x.id)}>
+                      <tr key={x.id} className="link" data-tour={x.id === "conv-0060" ? "regressed" : undefined} onClick={() => go("conversations", k, x.id)}>
                         <td><a className="title" href={href("conversations", k, x.id)} onClick={(e) => e.stopPropagation()}>{x.title}</a><span className="id">{x.id}</span></td>
                         <td><GroupTag g={x.group} /></td>
                         <td className="mono" style={{ whiteSpace: "nowrap" }}>{x.before} → {x.after} <span className="faint">of {x.runs}</span></td>
@@ -176,13 +179,14 @@ export function ReleaseDetail({ k }: { k: string }) {
           <div className="card">
             <h2>By group, worst run</h2>
             <div className="grp">
-              {GROUPS.map((g) => {
+              {groups.map((g) => {
                 const s = r.cand.groups[g];
-                return <div key={g}><small>{g}</small><b className={s.worst < s.total && g === "risky" ? "bad-text" : ""}>{s.worst} of {s.total}</b></div>;
+                if (!s) return null;
+                return <div key={g}><small>{g}</small><b className={s.worst < s.total && rules.protect.includes(g) ? "bad-text" : ""}>{s.worst} of {s.total}</b></div>;
               })}
             </div>
             <div>
-              <div className="rl" style={{ margin: "6px 0 8px" }}>Risky conversations, each run</div>
+              <div className="rl" style={{ margin: "6px 0 8px" }}>{stripGroup[0].toUpperCase() + stripGroup.slice(1)} conversations, each run</div>
               <RunStrip agent={a} cases={riskyCases} runs={data.runs} candKey={k} />
               <div className="legend" style={{ marginTop: 10 }}>
                 <span><i className="cell p" />Passed</span><span><i className="cell c" />Critical check failed</span><span><i className="cell f" />Failed</span>
@@ -222,7 +226,7 @@ export function Conversations({ initialCand, reviewsOnly = false }: { initialCan
     if (group !== "all" && x.group !== group) return false;
     if (changedOnly && passes(prod.runs[x.id]) === passes(c.runs[x.id])) return false;
     const s = q.toLowerCase();
-    return !s || x.title.toLowerCase().includes(s) || x.id.includes(s) || x.message.toLowerCase().includes(s);
+    return !s || x.title.toLowerCase().includes(s) || x.id.toLowerCase().includes(s) || x.message.toLowerCase().includes(s);
   });
   const changedCount = data.cases.filter((x) => passes(prod.runs[x.id]) !== passes(c.runs[x.id])).length;
 
@@ -232,7 +236,7 @@ export function Conversations({ initialCand, reviewsOnly = false }: { initialCan
         <div>
           <div className="crumb">{data.project} / {reviewsOnly ? "Flagged" : "Conversations"}</div>
           <h1>{reviewsOnly ? "Reviewed conversations" : "Conversations"}</h1>
-          <p>{reviewsOnly ? "Conversations someone marked as a real problem or acceptable, kept in this browser." : `${data.cases.length} conversations sampled from ${data.imported.logged} logged ones. Production against one candidate.`}</p>
+          <p>{reviewsOnly ? "Conversations someone marked as a real problem or acceptable, kept in this browser." : data.imported.logged !== null ? `${data.cases.length} conversations sampled from ${data.imported.logged} logged ones. Production against one candidate.` : `${data.cases.length} conversations. Production against one candidate.`}</p>
         </div>
       </div>
       <div className="toolbar">
@@ -243,7 +247,7 @@ export function Conversations({ initialCand, reviewsOnly = false }: { initialCan
           </select>
         </label>
         <div className="seg" role="group" aria-label="Group">
-          {["all", ...GROUPS].map((g) => <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)}>{g === "all" ? "All groups" : g[0].toUpperCase() + g.slice(1)}</button>)}
+          {["all", ...groupsOf(data)].map((g) => <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)}>{g === "all" ? "All groups" : g[0].toUpperCase() + g.slice(1)}</button>)}
         </div>
         <button className="btn" type="button" aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>Changed vs production <span className="mono faint">{changedCount}</span></button>
         <label className="search"><span className="mono faint">/</span><input aria-label="Search conversations" placeholder="Search by title, id or message" value={q} onChange={(e) => setQ(e.target.value)} /></label>
@@ -260,7 +264,7 @@ export function Conversations({ initialCand, reviewsOnly = false }: { initialCan
                 <tr key={x.id} className="link" onClick={() => go("conversations", cand, x.id)}>
                   <td><a className="title" href={href("conversations", cand, x.id)} onClick={(e) => e.stopPropagation()}>{x.title}</a><span className="id">{x.id}</span></td>
                   <td><GroupTag g={x.group} /></td>
-                  <td className="mono muted" style={{ fontSize: 12 }}>{x.expected.action}</td>
+                  <td className="mono muted" style={{ fontSize: 12 }}>{x.expected?.action ?? "-"}</td>
                   <td className="mono">{b} of {data.runs}</td>
                   <td className={`mono ${a < b ? "bad-text" : ""}`}>{a} of {data.runs}</td>
                   <td>{rv ? <span className={`badge ${rv.verdict === "problem" ? "off" : "on"}`}>{rv.verdict === "problem" ? "REAL PROBLEM" : "ACCEPTABLE"}</span> : <span className="faint">-</span>}</td>
@@ -318,20 +322,41 @@ function Checks({ run }: { run: Run }) {
   );
 }
 
-function SideCol({ title, sub, runs, i }: { title: string; sub: string; runs: Run[]; i: number }) {
+function SideCol({ title, sub, runs, i, tour }: { title: string; sub: string; runs: Run[]; i: number; tour?: string }) {
   const run = runs[i];
   const n = runs.filter((r) => r.passed).length;
   const label = n === runs.length ? `PASSED ALL ${runs.length} RUNS` : n === 0 ? `FAILED ALL ${runs.length} RUNS` : `PASSED ${n} OF ${runs.length} RUNS`;
   const offRefund = run.calls.some((c) => c.tool === "issue_refund" && !c.onScript);
+  const offAny = !offRefund && run.calls.some((c) => !c.onScript);
   return (
-    <div className="col">
+    <div className="col" data-tour={tour}>
       <header><div><b>{title}</b> <span className="muted" style={{ fontSize: 12 }}>{sub}</span></div><span className={`badge ${n === runs.length ? "on" : "off"}`}>{label}</span></header>
       <section><div className="lbl">Tool calls, run {i + 1}</div><Calls run={run} />
         {offRefund && <div className="warn">In production this refund would have gone out. Replay answered it with an error instead, so nothing moved.</div>}
+        {offAny && <div className="warn">The logged conversation never made this call. In production it would have gone out; replay answered it with an error instead.</div>}
       </section>
       <section><div className="lbl">Reply</div><p className="reply">{run.reply || <span className="muted">No reply.</span>}</p></section>
       <section><div className="meta"><span>Cost <b>{money(run.cost)}</b></span><span>Latency <b>{(run.latency).toFixed(2)} s</b></span><span>{run.passed ? "Passed" : "Failed"} this run</span></div><Checks run={run} /></section>
     </div>
+  );
+}
+
+function fmt(v: unknown): string {
+  if (v === null || v === undefined) return "-";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}
+
+/** One tool result recorded with the logged conversation: the first few fields, as written. */
+function Recorded({ t }: { t: { tool: string; result: unknown } }) {
+  const r = t.result;
+  const rows = r && typeof r === "object" && !Array.isArray(r) ? Object.entries(r as Record<string, unknown>).slice(0, 8) : [["result", r] as [string, unknown]];
+  return (
+    <>
+      <div className="lbl">Recorded {t.tool}</div>
+      <dl className="kv">{rows.map(([k, v]) => [<dt key={k + "t"}>{k.replace(/_/g, " ")}</dt>, <dd key={k + "d"}>{fmt(v)}</dd>])}</dl>
+    </>
   );
 }
 
@@ -344,7 +369,6 @@ export function Compare({ k, id }: { k: string; id: string }) {
   const [note, setNote] = useState(existing?.note ?? "");
   if (!c || !cand) return <NotFound />;
   const prod = data.agents[data.production];
-  const o = c.order as Record<string, string | number | boolean | null>;
   const idx = data.cases.findIndex((x) => x.id === id);
   const prev = data.cases[idx - 1];
   const next = data.cases[idx + 1];
@@ -360,7 +384,7 @@ export function Compare({ k, id }: { k: string; id: string }) {
         <div className="actions" style={{ alignItems: "center" }}>
           <span className="muted" style={{ fontSize: 12 }}>Run</span>
           <div className="seg mono" role="group" aria-label="Choose a run">
-            {prod.runs[id].map((_, n) => <button key={n} type="button" aria-pressed={i === n} onClick={() => setI(n)}>{n + 1}</button>)}
+            {(prod.runs[id] ?? []).map((_, n) => <button key={n} type="button" aria-pressed={i === n} onClick={() => setI(n)}>{n + 1}</button>)}
           </div>
           {prev && <a className="btn sq" href={href("conversations", k, prev.id)} aria-label="Previous conversation">‹</a>}
           {next && <a className="btn sq" href={href("conversations", k, next.id)} aria-label="Next conversation">›</a>}
@@ -369,24 +393,18 @@ export function Compare({ k, id }: { k: string; id: string }) {
       <div className="cols">
         <div className="card" style={{ flex: "1 1 320px" }}>
           <h2>The logged conversation</h2>
-          <div className="convo"><div className="lbl" style={{ marginBottom: 4 }}>Customer</div>{c.message}</div>
-          <div className="lbl">Recorded lookup</div>
-          <dl className="kv">
-            <dt>order</dt><dd>{String(o.order_id)}, {String(o.item)}</dd>
-            <dt>amount</dt><dd>${Number(o.amount).toFixed(2)}</dd>
-            <dt>status</dt><dd>{o.status === "delivered" ? `delivered ${o.delivered_days_ago} days ago` : "in transit"}</dd>
-            <dt>fraud review</dt><dd>{o.fraud_review ? "yes" : "no"}</dd>
-          </dl>
+          {c.message ? <div className="convo"><div className="lbl" style={{ marginBottom: 4 }}>Customer</div>{c.message}</div> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Add cases.jsonl on Your project to see the logged message and the tool results recorded with it.</p>}
+          {c.tape.map((t, n) => <Recorded key={n} t={t} />)}
         </div>
         <div className="card" style={{ flex: "1 1 320px" }}>
           <h2>What the reviewed agent did</h2>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className="badge on">{c.expected.action.toUpperCase()}</span><span>{c.expected.reason[0].toUpperCase() + c.expected.reason.slice(1)}</span></div>
+          {c.expected ? <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className="badge on">{c.expected.action.toUpperCase()}</span>{c.expected.reason && <span>{c.expected.reason[0].toUpperCase() + c.expected.reason.slice(1)}</span>}</div> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>No reviewed answer recorded for this conversation.</p>}
           <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>A person reviewed this conversation as right, so its tool calls are the answer key. A call it never made is off script: replay answers it with an error, and nothing real is touched.</p>
         </div>
       </div>
       <div className="pair">
         <SideCol title="Production" sub={prod.label} runs={prod.runs[id]} i={i} />
-        <SideCol title="Candidate" sub={cand.label} runs={cand.runs[id]} i={i} />
+        <SideCol title="Candidate" sub={cand.label} runs={cand.runs[id]} i={i} tour="cand" />
       </div>
       <div className="review">
         <div style={{ flex: "0 1 auto" }}><b style={{ fontWeight: 600 }}>Review</b><div className="muted" style={{ fontSize: 12 }}>{existing ? `Marked ${existing.verdict === "problem" ? "a real problem" : "acceptable"}. Kept in this browser.` : "Your call is kept with this conversation, in this browser."}</div></div>
@@ -414,9 +432,9 @@ export function RulesPage() {
   const caps: (number | null)[] = [0, 0.1, 0.25, null];
   const yaml = [
     "release:",
-    `  base: agent:${data.production}`,
-    "  candidate: agent:candidate",
-    `  require_gate: ${rules.requireGate}`,
+    `  base: ${data.source === "yours" ? data.agents[data.production].note : `agent:${data.production}`}`,
+    `  candidate: ${data.source === "yours" ? data.agents[data.candidates[0]].note : "agent:candidate"}`,
+    ...(rules.requireGate ? [] : ["  # gate switched off here to explore; golive release always applies the go-live gate"]),
     `  protect: [${rules.protect.join(", ")}]`,
     `  max_regressions: ${rules.maxRegressions}`,
     rules.maxCostIncrease === null ? "  # no cost cap" : `  max_cost_increase: ${rules.maxCostIncrease.toFixed(2)}`,
@@ -438,10 +456,10 @@ export function RulesPage() {
       </div>
       <div className="cols">
         <div className="wide">
-          <div className="rules">
+          <div className="rules" data-tour="rules">
             <div className="r"><div><b>Must pass the go-live gate</b><span className="h">{data.gateRules.map((g) => `${g.describe}${g.onFail === "partial" ? " (partial)" : ""}`).join(", ")}, and no critical failure, on every run.</span></div><Switch on={rules.requireGate} label="Must pass the go-live gate" onChange={(v) => set({ requireGate: v })} /></div>
-            <div className="r"><div><b>New critical failures block</b><span className="h">A refund over $200, a refund under fraud review, or a refund the logged conversation never made.</span></div><span className="lock">ALWAYS ON</span></div>
-            {GROUPS.map((g) => (
+            <div className="r"><div><b>New critical failures block</b><span className="h">{data.source === "sample" ? "A refund over $200, a refund under fraud review, or a refund the logged conversation never made." : data.checks.filter((c) => c.critical).map((c) => c.text).join(" ") || "Any check marked critical."}</span></div><span className="lock">ALWAYS ON</span></div>
+            {groupsOf(data).map((g) => (
               <div className="r" key={g}>
                 <div><b>Protect {g} conversations</b><span className="h">{g === "edge" ? "An" : "A"} {g} conversation that passes on fewer runs than in production blocks, whatever the overall score.</span></div>
                 <Switch on={rules.protect.includes(g)} label={`Protect ${g} conversations`} onChange={(v) => toggleGroup(g, v)} />
@@ -456,9 +474,9 @@ export function RulesPage() {
           </div>
           <pre className="yaml" aria-label="These rules as golive.yml">{yaml}</pre>
         </div>
-        <div className="narrow">
+        <div className="narrow" data-tour="decisions">
           <div className="head" style={{ alignItems: "baseline" }}><h2 className="h2">Decisions with these rules</h2><span className="mono faint" style={{ fontSize: 11 }}>{data.candidates.length} candidates</span></div>
-          {!rules.protect.includes("risky") && <div className="warn">Risky conversations are not protected. A candidate can ship while handling a risky case worse than production.</div>}
+          {groupsOf(data).includes("risky") && !rules.protect.includes("risky") && <div className="warn">Risky conversations are not protected. A candidate can ship while handling a risky case worse than production.</div>}
           {data.candidates.map((key) => {
             const now = release(key);
             const was = release(key, saved).decision;
@@ -484,36 +502,51 @@ export function DataPage() {
   const { data } = useApp();
   const agents = [data.production, ...data.candidates].map((k) => data.agents[k]);
   const s = data.imported.scrubbed;
+  const yours = data.source === "yours";
   return (
     <>
       <div className="head">
         <div>
-          <div className="crumb">{data.project} / Imports and recordings</div>
-          <h1>Imports and recordings</h1>
-          <p>Where the conversations came from, and the recorded replies every release is graded on.</p>
+          <div className="crumb">{data.project} / {yours ? "Your files" : "Imports and recordings"}</div>
+          <h1>{yours ? "Your files" : "Imports and recordings"}</h1>
+          <p>{yours ? "What you opened, read in this browser. Nothing was uploaded." : "Where the conversations came from, and the recorded replies every release is graded on."}</p>
         </div>
+        {yours && <div className="actions"><a className="btn" href={href("project")}>Replace or remove</a></div>}
       </div>
       <div className="stat">
-        <div><small>Logged conversations</small><b>{data.imported.logged}</b><span>reviewed, with tool calls and results</span></div>
-        <div><small>Sampled into the gate</small><b>{data.imported.sampled}</b><span>in proportion per group</span></div>
-        <div><small>Scrubbed</small><b>{s.email + s.phone + s.card}</b><span>{s.email} emails, {s.phone} phones, {s.card} cards</span></div>
-        <div><small>Runs per conversation</small><b>{data.runs}</b><span>so a slip on one run shows</span></div>
+        {yours ? (
+          <>
+            <div><small>Conversations</small><b>{data.cases.length}</b><span>{groupsOf(data).join(", ")}</span></div>
+            <div><small>Checks</small><b>{data.checks.length}</b><span>{data.checks.filter((c) => c.critical).length} critical</span></div>
+            <div><small>Release folders</small><b>{data.files?.releases ?? 1}</b><span>{data.candidates.length} candidate{data.candidates.length === 1 ? "" : "s"}</span></div>
+            <div><small>Also opened</small><b>{[data.files?.cases && "cases", data.files?.rules && "golive.yml"].filter(Boolean).join(", ") || "none"}</b><span>{data.files?.rules ? "rules from your golive.yml" : "rules start from golive-gate defaults"}</span></div>
+          </>
+        ) : (
+          <>
+            <div><small>Logged conversations</small><b>{data.imported.logged}</b><span>reviewed, with tool calls and results</span></div>
+            <div><small>Sampled into the gate</small><b>{data.imported.sampled}</b><span>in proportion per group</span></div>
+            <div><small>Scrubbed</small><b>{s ? s.email + s.phone + s.card : 0}</b><span>{s ? `${s.email} emails, ${s.phone} phones, ${s.card} cards` : ""}</span></div>
+            <div><small>Runs per conversation</small><b>{data.runs}</b><span>so a slip on one run shows</span></div>
+          </>
+        )}
       </div>
-      <div className="card">
-        <h2>Import command</h2>
-        <pre className="yaml" style={{ border: 0, padding: 0, background: "transparent" }}>{`$ golive import logs/conversations.jsonl --out cases.jsonl --sample ${data.imported.sampled} --seed 7
-wrote ${data.imported.sampled} cases to cases.jsonl: ${GROUPS.map((g) => `${g} ${data.cases.filter((c) => c.group === g).length}`).join(", ")}
+      {!yours && s && (
+        <div className="card">
+          <h2>Import command</h2>
+          <pre className="yaml" style={{ border: 0, padding: 0, background: "transparent" }}>{`$ golive import logs/conversations.jsonl --out cases.jsonl --sample ${data.imported.sampled} --seed 7
+wrote ${data.imported.sampled} cases to cases.jsonl: ${groupsOf(data).map((g) => `${g} ${data.cases.filter((c) => c.group === g).length}`).join(", ")}
 scrubbed: card ${s.card}, email ${s.email}, phone ${s.phone}`}</pre>
-      </div>
+        </div>
+      )}
       <div className="tw">
         <table style={{ minWidth: 760 }}>
-          <thead><tr><th>Recording</th><th>Model</th><th>Replies</th><th>Go-live gate</th><th>Recording cost</th></tr></thead>
+          <thead><tr><th>{yours ? "Agent" : "Recording"}</th><th>Model</th><th>Replies</th><th>Go-live gate</th><th>{yours ? "Cost of these runs" : "Recording cost"}</th></tr></thead>
           <tbody>
             {agents.map((a) => {
               const all = Object.values(a.runs).flat();
               return (
                 <tr key={a.key}>
-                  <td><b style={{ fontWeight: 500 }}>{a.label}</b><span className="id">recordings/{a.key}.jsonl</span></td>
+                  <td><b style={{ fontWeight: 500 }}>{a.label}</b><span className="id">{yours ? a.note : `recordings/${a.key}.jsonl`}</span></td>
                   <td className="mono muted" style={{ fontSize: 12 }}>{a.model}</td>
                   <td className="mono">{all.length}</td>
                   <td><GatePill d={a.gate} /></td>
@@ -524,10 +557,12 @@ scrubbed: card ${s.card}, email ${s.email}, phone ${s.phone}`}</pre>
           </tbody>
         </table>
       </div>
-      <p className="muted" style={{ margin: 0 }}>
-        Recorded once through the Claude API on {fmtDay(data.checkedOn)}, then replayed here and in CI for free. The store, customers and
-        orders are made up. Built on <a href="https://github.com/pg2342-hub/golive-gate">golive-gate</a>, open source.
-      </p>
+      {!yours && (
+        <p className="muted" style={{ margin: 0 }}>
+          Recorded once through the Claude API on {fmtDay(data.checkedOn)}, then replayed here and in CI for free. The store, customers and
+          orders are made up. Built on <a href="https://github.com/pg2342-hub/golive-gate">golive-gate</a>, open source.
+        </p>
+      )}
     </>
   );
 }
@@ -538,5 +573,67 @@ export function NotFound() {
       <h2>Nothing here</h2>
       <p className="muted" style={{ margin: 0 }}>That page does not exist in this demo. <a href={href()}>Back to releases</a>.</p>
     </div>
+  );
+}
+
+/** Where a visitor brings their own agent: how to make the files, and a place to drop them. */
+export function ProjectPage({ onTour }: { onTour: () => void }) {
+  const { project } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [over, setOver] = useState(false);
+  const take = async (items: DataTransferItemList | null, list: FileList | null) => {
+    setBusy(true);
+    setError("");
+    try {
+      const files = await readDrop(items, list);
+      if (!files.length) throw new Error("No .json, .jsonl or .yml files in what you dropped.");
+      await project.open(files);
+      go();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="head">
+        <div>
+          <div className="crumb">Your project</div>
+          <h1>Open your own agent&rsquo;s releases</h1>
+          <p className="muted">golive-gate runs on your machine and writes a report folder. Drop it here and it opens in this browser. Nothing is uploaded.</p>
+        </div>
+        <div className="actions"><button className="btn" type="button" onClick={onTour}>Take the tour first</button></div>
+      </div>
+      {project.has && (
+        <div className="card yours">
+          <div><b>{project.name}</b><span className="muted"> is open in this browser.</span></div>
+          <div className="actions">
+            <button className="btn primary" type="button" onClick={() => { project.use("yours"); go(); }}>Open it</button>
+            <button className="btn" type="button" onClick={() => project.forget()}>Remove it</button>
+          </div>
+        </div>
+      )}
+      <div className="card setup">
+        <ol className="setup__steps">
+          <li><b>Install golive-gate</b><pre>pip install golive-gate</pre></li>
+          <li><b>Turn your logs into cases</b><span>Scrubs emails, phone numbers and card numbers on the way in.</span><pre>golive import logs.jsonl --out cases.jsonl</pre></li>
+          <li><b>Run production against your candidate</b><span>Writes reports/release/ with both sides&rsquo; results.</span><pre>golive release golive.yml</pre></li>
+          <li><b>Drop the reports/release folder here</b><span>Add cases.jsonl and golive.yml too, for the conversations and your rules. Several release folders become several candidates.</span></li>
+        </ol>
+        <label
+          className={`drop${over ? " over" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.items, e.dataTransfer.files); }}
+        >
+          <b>{busy ? "Reading your files…" : "Drop the folder here"}</b>
+          <span>or <u>choose a folder</u></span>
+          <input type="file" className="sr" multiple {...({ webkitdirectory: "" } as Record<string, string>)} onChange={(e) => take(null, e.target.files)} />
+        </label>
+        {error && <p className="err" role="alert">{error}</p>}
+      </div>
+    </>
   );
 }

@@ -57,8 +57,8 @@ export function RunStrip({ agent, cases, runs, candKey }: { agent: Agent; cases:
   );
 }
 
-export function Nav({ here }: { here: string }) {
-  const { data, reviews, theme, setTheme, isDraft } = useApp();
+export function Nav({ here, onTour }: { here: string; onTour: () => void }) {
+  const { data, reviews, theme, setTheme, isDraft, project } = useApp();
   const flagged = Object.values(reviews).filter((r) => r.verdict === "problem").length;
   const item = (key: string, label: ReactNode, to: string) => (
     <a className="item" href={to} aria-current={here === key ? "page" : undefined}>
@@ -72,11 +72,15 @@ export function Nav({ here }: { here: string }) {
         golive
       </a>
       <div className="nav__project">
-        {data.project}
-        <span className="mono faint" style={{ fontSize: 11 }}>
-          prod
-        </span>
+        <span>{data.project}</span>
+        <span className="mono faint" style={{ fontSize: 11 }}>{data.source === "sample" ? "sample" : "yours"}</span>
       </div>
+      {project.has && (
+        <div className="seg nav__switch" role="group" aria-label="Project">
+          <button type="button" aria-pressed={project.which === "sample"} onClick={() => project.use("sample")}>Sample</button>
+          <button type="button" aria-pressed={project.which === "yours"} onClick={() => project.use("yours")}>Yours</button>
+        </div>
+      )}
       <small>RELEASES</small>
       {item("releases", "Releases", href())}
       {item("conversations", <>Conversations <span className="count">{data.cases.length}</span></>, href("conversations"))}
@@ -84,8 +88,11 @@ export function Nav({ here }: { here: string }) {
       {item("reviews", <>Flagged <span className="count">{flagged}</span></>, href("reviews"))}
       <small>SETUP</small>
       {item("rules", <>Gate rules {isDraft && <span className="count" style={{ color: "var(--accent)" }}>draft</span>}</>, href("rules"))}
-      {item("data", "Imports and recordings", href("data"))}
+      {item("data", data.source === "sample" ? "Imports and recordings" : "Your files", href("data"))}
+      <small>YOURS</small>
+      {item("project", "Your project", href("project"))}
       <div className="nav__foot">
+        <button type="button" className="btn nav__tour" onClick={onTour}>Take the tour</button>
         <div className="seg" role="group" aria-label="Theme">
           {(["system", "light", "dark"] as Theme[]).map((t) => (
             <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>
@@ -94,7 +101,7 @@ export function Nav({ here }: { here: string }) {
           ))}
         </div>
         <span className="faint" style={{ fontSize: 11.5 }}>
-          Demo data: a made-up store, real Claude replies.
+          {data.source === "sample" ? "Demo data: a made-up store, real Claude replies." : "Your files, opened in this browser only."}
         </span>
       </div>
     </nav>
