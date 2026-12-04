@@ -196,6 +196,11 @@ td .id { display: block; font: 400 11.5px var(--mono); color: var(--fg3); margin
 .chk em.fail { background: var(--pill); color: var(--pillfg); }
 .chk em.na { border: 1px solid var(--rule); color: var(--fg3); }
 .chk span { color: var(--fg3); }
+.chk--fail { border-radius: 8px; background: var(--badwash); padding: 10px 12px; margin: 0 -12px 4px; }
+.chk--fail em.fail { background: var(--bad); color: var(--bg); }
+.chk--fail > div { min-width: 0; color: var(--fg); font-weight: 500; }
+.chk--fail p { margin: 6px 0 0; display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-weight: 400; color: var(--fg2); line-height: 1.45; }
+.chk--fail p small { font: 500 10px/1.7 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--fg3); }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--fg2); font-size: 12px; }
 .meta b { color: var(--fg); font-weight: 500; font-variant-numeric: tabular-nums; }
 .review { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }

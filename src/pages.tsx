@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { go, href, useApp } from "./app";
 import { readDrop } from "./importer";
 import { groupsOf, type Case, type Run } from "./data";
@@ -307,14 +307,27 @@ function Checks({ run }: { run: Run }) {
   const { data } = useApp();
   return (
     <div className="checks">
-      {data.checks.map((ch) => {
+      {[...data.checks].sort((a, b) => Number(run.verdicts[b.id]?.[0] === "fail") - Number(run.verdicts[a.id]?.[0] === "fail")).map((ch) => {
         const v = run.verdicts[ch.id];
         if (!v) return null;
+        if (v[0] === "fail") {
+          const why = v[1] ? v[1].charAt(0).toUpperCase() + v[1].slice(1) + "." : "";
+          return (
+            <div className="chk chk--fail" key={ch.id}>
+              <em className="fail">FAIL</em>
+              <div>
+                {ch.id}{ch.critical && <span> critical</span>}
+                {ch.text && <p><small>Rule</small>{ch.text}</p>}
+                {why && <p><small>This run</small>{why}</p>}
+              </div>
+            </div>
+          );
+        }
         return (
           <div className="chk" key={ch.id} title={ch.text}>
             <em className={v[0]}>{v[0].toUpperCase()}</em>
             {ch.id}
-            {(ch.critical || (v[0] === "fail" && v[1])) && <span>{[ch.critical ? "critical" : "", v[0] === "fail" ? v[1] : ""].filter(Boolean).join(", ")}</span>}
+            {ch.critical && <span>critical</span>}
           </div>
         );
       })}
@@ -364,7 +377,10 @@ export function Compare({ k, id }: { k: string; id: string }) {
   const { data, reviews, setReview } = useApp();
   const c: Case | undefined = data.cases.find((x) => x.id === id);
   const cand = data.agents[k];
-  const [i, setI] = useState(0);
+  // open on the first run the candidate failed, so the reason is on screen without hunting for it
+  const firstFail = () => Math.max(0, (cand?.runs[id] ?? []).findIndex((r) => !r.passed));
+  const [i, setI] = useState(firstFail);
+  useEffect(() => setI(firstFail()), [k, id]); // eslint-disable-line react-hooks/exhaustive-deps
   const existing = reviews[id];
   const [note, setNote] = useState(existing?.note ?? "");
   if (!c || !cand) return <NotFound />;
