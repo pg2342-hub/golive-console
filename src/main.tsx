@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppProvider, useApp, useRoute, type Project } from "./app";
+import { Working } from "./ui";
 import { importProject, loadFiles, saveFiles } from "./importer";
 import { loadData, type Data } from "./data";
 import { Compare, Conversations, DataPage, NotFound, ProjectPage, ReleaseDetail, Releases, RulesPage } from "./pages";
@@ -60,11 +61,16 @@ function Root() {
     name: yours?.project ?? "",
     which: which === "yours" && yours ? "yours" : "sample",
     use,
-    open: async (files) => {
+    open: async (files, phase) => {
+      phase?.(`Checking ${files.length} file${files.length === 1 ? "" : "s"}`);
+      await new Promise((r) => setTimeout(r, 0)); // let the step paint before the synchronous import
       const d = importProject(files); // throws a readable error
+      phase?.("Saving it in this browser");
+      await saveFiles(files);
+      phase?.("Opened " + d.project); // the page shows its check before the app switches to this project
+      if (phase) await new Promise((r) => setTimeout(r, 650));
       setYours(d);
       use("yours");
-      await saveFiles(files);
     },
     forget: () => {
       setYours(null);
@@ -74,7 +80,7 @@ function Root() {
     },
   };
   if (error) return <p style={{ padding: 24 }}>The demo data did not load ({error}). Reload to try again.</p>;
-  if (!sample) return <p className="muted" style={{ padding: 24 }}>Loading the recorded releases…</p>;
+  if (!sample) return <div style={{ padding: 24 }}><Working label="Loading the recorded releases" /></div>;
   const data = project.which === "yours" && yours ? yours : sample;
   return (
     <AppProvider key={data.source + data.project} data={data} project={project}>

@@ -3,7 +3,7 @@ import { go, href, useApp } from "./app";
 import { readDrop } from "./importer";
 import { groupsOf, type Case, type Run } from "./data";
 import { didWhat, DECISION_LABEL, type Decision, type Rules } from "./release";
-import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, RunStrip } from "./ui";
+import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, RunStrip, Working } from "./ui";
 
 const fmtDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -598,13 +598,17 @@ export function ProjectPage({ onTour }: { onTour: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const [phase, setPhase] = useState("");
+  const [done, setDone] = useState(false);
   const take = async (items: DataTransferItemList | null, list: FileList | null) => {
     setBusy(true);
+    setDone(false);
     setError("");
+    setPhase("Reading your files");
     try {
       const files = await readDrop(items, list);
       if (!files.length) throw new Error("No .json, .jsonl or .yml files in what you dropped.");
-      await project.open(files);
+      await project.open(files, (p) => { setPhase(p); if (p.startsWith("Opened")) setDone(true); });
       go();
     } catch (e) {
       setError((e as Error).message);
@@ -644,8 +648,8 @@ export function ProjectPage({ onTour }: { onTour: () => void }) {
           onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.items, e.dataTransfer.files); }}
         >
-          <b>{busy ? "Reading your files…" : "Drop the folder here"}</b>
-          <span>or <u>choose a folder</u></span>
+          {busy || done ? <Working label={phase} done={done} /> : <b>Drop the folder here</b>}
+          {!(busy || done) && <span>or <u>choose a folder</u></span>}
           <input type="file" className="sr" multiple {...({ webkitdirectory: "" } as Record<string, string>)} onChange={(e) => take(null, e.target.files)} />
         </label>
         {error && <p className="err" role="alert">{error}</p>}

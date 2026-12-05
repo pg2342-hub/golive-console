@@ -281,3 +281,16 @@ td .id { display: block; font: 400 11.5px var(--mono); color: var(--fg3); margin
 .sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .err { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--badwash); color: var(--bad); font-size: 13px; }
 .setup > *, .setup__steps > li { min-width: 0; }
+
+/* Working pill: the step in progress, then a check */
+.working { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--wash); color: var(--accent); font-weight: 500; font-size: 13px; }
+.working__spin { position: relative; width: 14px; height: 14px; flex: none; }
+.working__spin i { position: absolute; left: 6.25px; top: 0; width: 1.5px; height: 4px; border-radius: 1px; background: currentColor; transform-origin: .75px 7px; transform: rotate(calc(var(--i) * 45deg)); opacity: .2; animation: working-ray .8s linear infinite; animation-delay: calc(var(--i) * .1s - .8s); }
+@keyframes working-ray { 0% { opacity: 1; } 100% { opacity: .2; } }
+.working__label { background: linear-gradient(90deg, var(--accent) 0 40%, color-mix(in srgb, var(--accent) 40%, var(--wash)) 50%, var(--accent) 60% 100%) 100% 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: working-shine 1.6s linear infinite, working-in .25s ease-out; }
+@keyframes working-shine { to { background-position: -150% 0; } }
+@keyframes working-in { from { opacity: 0; transform: translateY(3px); } }
+.working.done .working__label { animation: working-in .25s ease-out; background: none; color: inherit; }
+.working__ok { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; animation: working-check .35s ease-out forwards; }
+@keyframes working-check { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .working__spin i, .working__label, .working__ok { animation: none; } .working__spin i { opacity: .6; } .working__ok { stroke-dashoffset: 0; } }

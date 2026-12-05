@@ -145,3 +145,17 @@ export function Empty({ figure, title, children, label }: { figure: FigureName; 
     </div>
   );
 }
+
+/** A small "working" pill: an eight-ray spinner and the step in progress, settling on a check when done. */
+export function Working({ label, done = false }: { label: string; done?: boolean }) {
+  return (
+    <span className={`working${done ? " done" : ""}`} role="status" aria-live="polite">
+      {done ? (
+        <svg className="working__ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>
+      ) : (
+        <span className="working__spin" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} />)}</span>
+      )}
+      <span key={label} className="working__label">{label}</span>
+    </span>
+  );
+}
