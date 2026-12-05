@@ -3,7 +3,7 @@ import { go, href, useApp } from "./app";
 import { readDrop } from "./importer";
 import { groupsOf, type Case, type Run } from "./data";
 import { didWhat, DECISION_LABEL, type Decision, type Rules } from "./release";
-import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, RunStrip, Working } from "./ui";
+import { Delta, DecisionPill, DraftBanner, Empty, GatePill, GroupTag, money, ms, Roll, Ruler, RunStrip, toast, Working } from "./ui";
 
 const fmtDay = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -91,7 +91,6 @@ export function Releases() {
 
 export function ReleaseDetail({ k }: { k: string }) {
   const { data, release, rules } = useApp();
-  const [copied, setCopied] = useState(false);
   const a = data.agents[k];
   if (!a || k === data.production) return <NotFound />;
   const r = release(k);
@@ -121,9 +120,9 @@ export function ReleaseDetail({ k }: { k: string }) {
           <button
             className="btn"
             type="button"
-            onClick={() => navigator.clipboard?.writeText(comment).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => {})}
+            onClick={() => navigator.clipboard?.writeText(comment).then(() => toast("Copied the PR comment")).catch(() => toast("Couldn't reach the clipboard", "info"))}
           >
-            {copied ? "Copied" : "Copy PR comment"}
+            Copy PR comment
           </button>
         </div>
       </div>
@@ -441,11 +440,12 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
   return <button type="button" role="switch" className="sw" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><i /></button>;
 }
 
+const NO_CAP = 55; // the ruler's last stop, past 50%, means no cost cap
+
 export function RulesPage() {
   const { data, rules, setRules, saved, isDraft, resetRules, release } = useApp();
   const set = (patch: Partial<Rules>) => setRules({ ...rules, ...patch });
   const toggleGroup = (g: string, on: boolean) => set({ protect: on ? [...new Set([...rules.protect, g])] : rules.protect.filter((x) => x !== g) });
-  const caps: (number | null)[] = [0, 0.1, 0.25, null];
   const yaml = [
     "release:",
     `  base: ${data.source === "yours" ? data.agents[data.production].note : `agent:${data.production}`}`,
@@ -455,7 +455,6 @@ export function RulesPage() {
     `  max_regressions: ${rules.maxRegressions}`,
     rules.maxCostIncrease === null ? "  # no cost cap" : `  max_cost_increase: ${rules.maxCostIncrease.toFixed(2)}`,
   ].join("\n");
-  const [copied, setCopied] = useState(false);
 
   return (
     <>
@@ -466,8 +465,8 @@ export function RulesPage() {
           <p>Change a rule and every stored result is graded again, here and on every release. No model calls.</p>
         </div>
         <div className="actions">
-          <button className="btn" type="button" onClick={resetRules} disabled={!isDraft}>Reset to saved</button>
-          <button className="btn primary" type="button" onClick={() => navigator.clipboard?.writeText(yaml).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }).catch(() => {})}>{copied ? "Copied" : "Copy as golive.yml"}</button>
+          <button className="btn" type="button" onClick={() => { resetRules(); toast("Back to the saved rules"); }} disabled={!isDraft}>Reset to saved</button>
+          <button className="btn primary" type="button" onClick={() => navigator.clipboard?.writeText(yaml).then(() => toast("Copied the rules as golive.yml")).catch(() => toast("Couldn't reach the clipboard", "info"))}>Copy as golive.yml</button>
         </div>
       </div>
       <div className="cols">
@@ -482,10 +481,11 @@ export function RulesPage() {
               </div>
             ))}
             <div className="r"><div><b>Other regressions allowed</b><span className="h">More than this holds the release for a person to look at.</span></div>
-              <div className="step"><button className="btn sq" type="button" aria-label="Allow fewer" onClick={() => set({ maxRegressions: Math.max(0, rules.maxRegressions - 1) })}>−</button><b>{rules.maxRegressions}</b><button className="btn sq" type="button" aria-label="Allow more" onClick={() => set({ maxRegressions: Math.min(20, rules.maxRegressions + 1) })}>+</button></div>
+              <div className="step"><button className="btn sq" type="button" aria-label="Allow fewer" onClick={() => set({ maxRegressions: Math.max(0, rules.maxRegressions - 1) })}>−</button><b><Roll value={rules.maxRegressions} /></b><button className="btn sq" type="button" aria-label="Allow more" onClick={() => set({ maxRegressions: Math.min(20, rules.maxRegressions + 1) })}>+</button></div>
             </div>
-            <div className="r"><div><b>Cost per conversation may rise by</b><span className="h">Over this holds the release.</span></div>
-              <div className="seg mono" role="group" aria-label="Cost cap">{caps.map((v) => <button key={String(v)} type="button" aria-pressed={rules.maxCostIncrease === v} onClick={() => set({ maxCostIncrease: v })}>{v === null ? "no cap" : `${Math.round(v * 100)}%`}</button>)}</div>
+            <div className="r"><div><b>Cost per conversation may rise by</b><span className="h">Over this holds the release. Drag past 50% for no cap.</span></div>
+              <Ruler label="Cost cap" min={0} max={NO_CAP} step={5} value={rules.maxCostIncrease === null ? NO_CAP : Math.round(rules.maxCostIncrease * 100)}
+                format={(v) => (v >= NO_CAP ? "no cap" : `${v}%`)} onChange={(v) => set({ maxCostIncrease: v >= NO_CAP ? null : v / 100 })} />
             </div>
           </div>
           <pre className="yaml" aria-label="These rules as golive.yml">{yaml}</pre>
@@ -635,7 +635,7 @@ export function ProjectPage({ onTour }: { onTour: () => void }) {
           <div><b>{project.name}</b><span className="muted"> is open in this browser.</span></div>
           <div className="actions">
             <button className="btn primary" type="button" onClick={() => { project.use("yours"); go(); }}>Open it</button>
-            <button className="btn" type="button" onClick={() => project.forget()}>Remove it</button>
+            <button className="btn" type="button" onClick={() => { project.forget(); toast(`Removed ${project.name} from this browser`); }}>Remove it</button>
           </div>
         </div>
       )}
@@ -652,8 +652,13 @@ export function ProjectPage({ onTour }: { onTour: () => void }) {
           onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.items, e.dataTransfer.files); }}
         >
-          {busy || done ? <Working label={phase} done={done} /> : <b>Drop the folder here</b>}
-          {!(busy || done) && <span>or <u>choose a folder</u></span>}
+          {busy || done ? <Working label={phase} done={done} /> : (
+            <>
+              <span className="drop__ic" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 4.5a1 1 0 011-1h3l1.5 1.5h4.5a1 1 0 011 1v6a1 1 0 01-1 1h-9a1 1 0 01-1-1z" /><path d="M8 11V7.2M6.3 8.8L8 7.1l1.7 1.7" /></svg></span>
+              <b>{over ? "Let go to open it" : "Drop the release folder here"}</b>
+              <span>or <u>choose a folder</u> &middot; .json, .jsonl and .yml, read in this browser only</span>
+            </>
+          )}
           <input type="file" className="sr" multiple {...({ webkitdirectory: "" } as Record<string, string>)} onChange={(e) => take(null, e.target.files)} />
         </label>
         {error && <p className="err" role="alert">{error}</p>}

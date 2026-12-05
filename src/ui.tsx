@@ -159,3 +159,71 @@ export function Working({ label, done = false }: { label: string; done?: boolean
     </span>
   );
 }
+
+/** A number whose digits roll to their new value. Screen readers get the plain number. */
+export function Roll({ value }: { value: number | string }) {
+  const s = String(value);
+  return (
+    <span className="roll">
+      <span className="sr">{s}</span>
+      {[...s].map((ch, i) =>
+        /\d/.test(ch) ? (
+          <span key={s.length - i} className="roll__c" aria-hidden="true">
+            <span className="roll__w">{ch}</span>
+            <span className="roll__s" style={{ transform: `translateY(${-Number(ch) * 1.2}em)` }}>{"0123456789".split("").map((d) => <span key={d}>{d}</span>)}</span>
+          </span>
+        ) : <span key={`x${i}`} aria-hidden="true">{ch}</span>,
+      )}
+    </span>
+  );
+}
+
+/** A ruler of ticks to drag along. The ticks near the value rise, and the ones up to it are lit. A native range input
+ *  underneath gives it the keyboard and screen reader for free. */
+export function Ruler({ value, min, max, step, label, format, onChange }: {
+  value: number; min: number; max: number; step: number; label: string; format: (v: number) => string; onChange: (v: number) => void;
+}) {
+  const n = Math.round((max - min) / step);
+  const at = Math.round((Math.min(max, Math.max(min, value)) - min) / step);
+  return (
+    <span className="ruler">
+      <span className="ruler__ticks" aria-hidden="true">
+        {Array.from({ length: n + 1 }, (_, i) => {
+          const d = Math.abs(i - at);
+          return <i key={i} className={i <= at ? "on" : ""} style={{ ["--h" as string]: d === 0 ? 1 : d === 1 ? 0.72 : d === 2 ? 0.58 : 0.5 }} />;
+        })}
+        <input type="range" min={min} max={max} step={step} value={min + at * step} aria-label={label} aria-valuetext={format(min + at * step)}
+          onChange={(e) => onChange(Number(e.target.value))} />
+      </span>
+      <b className="ruler__v"><Roll value={format(min + at * step)} /></b>
+    </span>
+  );
+}
+
+// ---------- toasts: short notes that stack at the bottom corner and leave on their own
+type ToastItem = { id: number; text: string; tone?: "ok" | "info" };
+let pushToast: (t: Omit<ToastItem, "id">) => void = () => {};
+export const toast = (text: string, tone: ToastItem["tone"] = "ok") => pushToast({ text, tone });
+
+export function Toasts() {
+  const [items, setItems] = useState<ToastItem[]>([]);
+  useEffect(() => {
+    let id = 0;
+    pushToast = (t) => {
+      const item = { ...t, id: ++id };
+      setItems((xs) => [...xs.slice(-2), item]);
+      setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== item.id)), 2600);
+    };
+    return () => { pushToast = () => {}; };
+  }, []);
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {items.map((t, i) => (
+        <div key={t.id} className={`toast ${t.tone ?? "ok"}`} style={{ ["--k" as string]: items.length - 1 - i }}>
+          {t.tone !== "info" && <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>}
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

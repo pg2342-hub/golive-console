@@ -273,7 +273,11 @@ td .id { display: block; font: 400 11.5px var(--mono); color: var(--fg3); margin
 .nav__switch { margin: 0 0 6px; }
 .nav__switch button { flex: 1; }
 .yours { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.drop { position: relative; display: grid; gap: 4px; place-items: center; min-height: 150px; padding: 24px; border: 1.5px dashed var(--rule); border-radius: 12px; color: var(--fg2); text-align: center; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.drop { position: relative; display: grid; gap: 6px; place-items: center; align-content: center; min-height: 170px; padding: 24px; border: 1.5px dashed var(--rule); border-radius: 12px; background: radial-gradient(color-mix(in srgb, var(--fg3) 22%, transparent) 1px, transparent 1.2px) 0 0 / 12px 12px, var(--sub); color: var(--fg2); text-align: center; font-size: 12.5px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.drop__ic { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 4px; border-radius: 9px; background: var(--bg); box-shadow: 0 0 0 1px var(--rule), 0 4px 10px -6px rgb(0 0 0 / .25); color: var(--fg2); transition: transform .2s; }
+.drop__ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.drop.over .drop__ic { transform: translateY(-3px); color: var(--accent); }
+.drop b { font-size: 14px; }
 .drop b { color: var(--fg); font-weight: 500; }
 .drop u { text-underline-offset: 3px; }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--wash); }
@@ -294,3 +298,28 @@ td .id { display: block; font: 400 11.5px var(--mono); color: var(--fg3); margin
 .working__ok { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; animation: working-check .35s ease-out forwards; }
 @keyframes working-check { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .working__spin i, .working__label, .working__ok { animation: none; } .working__spin i { opacity: .6; } .working__ok { stroke-dashoffset: 0; } }
+
+/* Rolling digits */
+.roll { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; }
+.roll__c { position: relative; display: inline-block; height: 1.2em; line-height: 1.2em; overflow: hidden; vertical-align: bottom; }
+.roll__w { visibility: hidden; }
+.roll__s { position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; align-items: center; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.roll__s span { height: 1.2em; }
+@media (prefers-reduced-motion: reduce) { .roll__s { transition: none; } }
+
+/* Ruler: drag along the ticks */
+.ruler { display: inline-flex; align-items: center; gap: 12px; }
+.ruler__ticks { position: relative; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 2px; }
+.ruler__ticks i { width: 2px; height: calc(26px * var(--h)); border-radius: 1px; background: var(--rule); background: color-mix(in srgb, var(--fg3) 35%, transparent); transition: height .18s, background-color .18s; }
+.ruler__ticks i.on { background: var(--accent); }
+.ruler__ticks i:last-of-type { margin-left: 6px; }
+.ruler__ticks input { position: absolute; inset: -6px 0; width: 100%; height: calc(100% + 12px); margin: 0; opacity: 0; cursor: ew-resize; }
+.ruler__ticks:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.ruler__v { min-width: 4.6em; font: 500 13px var(--mono); text-align: right; }
+
+/* Toasts */
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: grid; justify-items: end; pointer-events: none; }
+.toast { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; max-width: min(360px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 500; box-shadow: 0 10px 30px -12px rgb(0 0 0 / .45); transform: translateY(calc(var(--k) * -8px)) scale(calc(1 - var(--k) * .05)); opacity: calc(1 - var(--k) * .3); transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .3s; animation: toast-in .3s cubic-bezier(.2, .8, .2, 1); }
+.toast svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppProvider, useApp, useRoute, type Project } from "./app";
-import { Working } from "./ui";
+import { Toasts, Working } from "./ui";
 import { importProject, loadFiles, saveFiles } from "./importer";
 import { loadData, type Data } from "./data";
 import { Compare, Conversations, DataPage, NotFound, ProjectPage, ReleaseDetail, Releases, RulesPage } from "./pages";
@@ -85,9 +85,12 @@ function Root() {
   if (!sample) return <div style={{ padding: 24 }}><Working label="Loading the recorded releases" /></div>;
   const data = project.which === "yours" && yours ? yours : sample;
   return (
-    <AppProvider key={data.source + data.project} data={data} project={project}>
-      <Screen />
-    </AppProvider>
+    <>
+      <AppProvider key={data.source + data.project} data={data} project={project}>
+        <Screen />
+      </AppProvider>
+      <Toasts />
+    </>
   );
 }
 
