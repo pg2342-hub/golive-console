@@ -30,7 +30,7 @@ export interface Project {
   name: string;
   which: "sample" | "yours";
   use: (w: "sample" | "yours") => void;
-  open: (files: InFile[], phase?: (p: string) => void) => Promise<void>;
+  open: (files: InFile[], phase?: (p: string) => void, pause?: () => Promise<unknown>) => Promise<void>;
   forget: () => void;
 }
 

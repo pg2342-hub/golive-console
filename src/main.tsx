@@ -61,14 +61,16 @@ function Root() {
     name: yours?.project ?? "",
     which: which === "yours" && yours ? "yours" : "sample",
     use,
-    open: async (files, phase) => {
+    open: async (files, phase, pause) => {
       phase?.(`Checking ${files.length} file${files.length === 1 ? "" : "s"}`);
-      await new Promise((r) => setTimeout(r, 0)); // let the step paint before the synchronous import
-      const d = importProject(files); // throws a readable error
+      const [d] = await Promise.all([
+        new Promise<ReturnType<typeof importProject>>((res, rej) => setTimeout(() => { try { res(importProject(files)); } catch (e) { rej(e); } }, 0)), // throws a readable error
+        pause?.(),
+      ]);
       phase?.("Saving it in this browser");
-      await saveFiles(files);
+      await Promise.all([saveFiles(files), pause?.()]);
       phase?.("Opened " + d.project); // the page shows its check before the app switches to this project
-      if (phase) await new Promise((r) => setTimeout(r, 650));
+      if (phase) await new Promise((r) => setTimeout(r, 800));
       setYours(d);
       use("yours");
     },

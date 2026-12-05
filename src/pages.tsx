@@ -593,6 +593,10 @@ export function NotFound() {
 }
 
 /** Where a visitor brings their own agent: how to make the files, and a place to drop them. */
+// Each step stays up long enough to read; a local import is otherwise over before the eye catches it.
+const STEP_MS = 550;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function ProjectPage({ onTour }: { onTour: () => void }) {
   const { project } = useApp();
   const [busy, setBusy] = useState(false);
@@ -606,9 +610,9 @@ export function ProjectPage({ onTour }: { onTour: () => void }) {
     setError("");
     setPhase("Reading your files");
     try {
-      const files = await readDrop(items, list);
+      const [files] = await Promise.all([readDrop(items, list), wait(STEP_MS)]);
       if (!files.length) throw new Error("No .json, .jsonl or .yml files in what you dropped.");
-      await project.open(files, (p) => { setPhase(p); if (p.startsWith("Opened")) setDone(true); });
+      await project.open(files, (p) => { setPhase(p); if (p.startsWith("Opened")) setDone(true); }, () => wait(STEP_MS));
       go();
     } catch (e) {
       setError((e as Error).message);
